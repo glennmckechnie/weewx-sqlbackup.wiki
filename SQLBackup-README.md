@@ -15,6 +15,9 @@ Because we are getting a full backup of the sqlite database on each run, we can 
 Sqlite databases can also be backed up by simply copying them, if you want a similar 'skinned' approach that does just that then have a look at [Using the RSYNC skin as a backup solution.](https://github.com/weewx/weewx/wiki/Using-the-RSYNC-skin-as-a-backup-solution)
 Both these methods aim to create a backup during a quiet window of time (when there are no database writes) that's available within the weeWX cycle.
 
+**NB:** The above notes still apply but the ability to do a full sqlite dump has been made optional. The skin is now configured to do partial sqlite dumps by default. This reduces the load on weewx, but does increase the effort required for a restore. Swings and Roundabouts, but you do have a choice.
+
+
 With the variation in weeWX setups, the only way to know how it will work for you is to give it a try. Just start off gently and DON'T ask for too much at once, be conservative with what you're asking for.
 
 
@@ -23,7 +26,7 @@ With the variation in weeWX setups, the only way to know how it will work for yo
 This SLE's prerequisites are
 
     * sqlite3 (Which I don't think is installed by default?)
-    * mysqldump (Which I believe is part of the default mysql install)
+    * mysqldump (Which is part of the default mysql install. If you don't have a mysql database you won't need it, it will be ignored.)
 
 Everything else should be there already as they are listed under Debian as [essential] packages, except 'free' but I believe that's also included on a default install.
 
@@ -33,11 +36,11 @@ Everything else should be there already as they are listed under Debian as [esse
 
 **wee_extension --install weewx-sqlbackup-master.zip**
 
-2 Edit the skin.conf file to suit your installation
+2 Edit the sqlbackup/skin.conf file to suit your installation
 
    * Select a suitable *report_timing* stanza
 
-   * Select a suitable archive period and name (sql_period and sql_label.)
+   * Select a suitable archive period and name (sql_period and sql_label).
 
    * Check that the defaults are correct for your setup.
 
@@ -113,78 +116,148 @@ Looks like that's all I've got in there. Yep! It seems I'll have to find and res
 Another aside, it took 7 hours on a quad-core AMD A8-5600K to re-instate that database (1 minute weewx archive_interval). There's something to be said for doing this on a (semi-)regular basis, and with small dump files.
 
 
-#### Configuring the ongoing, partial dumps
+#### Configuring: skin.conf
 
-The skin.conf file may appear overwhelming but it should run with the values pre-configured. If not wade through it and find what needs tweaking. It's well commented :-)
+The skin.conf file as installed is a simplified version and should run as is. ie: it should pick up the default user, password, database settings as configured in your weewx.conf file. It will then do one 24 hour snapshot (+ 900 seconds for overlap) at 2 min past midnight, every day. It will fit most cases with some timing and backup location tweaks.
+
+There are other options that don't appear but can be set, these are included in the listing below.
 
 ```
 ###############################################################################
 # Copyright (c) 2017 Glenn McKechnie glenn.mckechnie   gmail.com              #
 # With credit to Tom Keffer tkeffer   gmail.com                               #
 #                                                                             #
-#  SQLDUMP CONFIGURATION FILE                                                 #
-#  This 'report' generates gzipped backup files from a running weewx          #
-#  database.                                                                  #
+# SQLBACKUP CONFIGURATION FILE                                                #
+#  This 'report' generates gzipped sql files backup files from a running      #
+#  weewx database.                                                            #
 #                                                                             #
 ###############################################################################
 #
 # Report timing:
 # see http://www.weewx.com/docs/customizing.htm#customizing_gen_time
 #
-#  4 min after, every 12 hours
-#report_timing  = '4 */12 * * *'
-#  20 min after, every hour
-#report_timing = '*/20 * * * *'
-report_timing = '@daily'
+# You are strongly encouraged to use the report timing feature to limit this
+# skin to the occasional, suitably sized (see sql_period) time span.
+# The default is 24 hours of the main database, taken daily.
+# Tweak to suit. Test the result.
+#
+#   2 min after midnight
+report_timing = '2 0 * * *'
 
-# First time? Need a refresher? There's a README.md file in the skins directory
-# for detailed instructions, or sqlbackupREADME.html on your weewx server.
+# First time? Need a refresher? There's a html README file in the skins directory
+# sqlbackup/sqlbackupREADME.html which can be found on your weewx web server.
+# Not all options are listed below, see the html README if needed.
 
-[sqlbackup]  # This section heading is all lower case to enable report duplication.
+[sqlbackup] # This section heading is all lower case to enable skin duplication.
 
         #sql_user = "your_user_if_different_to_weewx.conf"
-        #sql_host = "localhost_is_the_default"
-        # default is preset as weewx
         #sql_pass = "your_password_if_different_to_weewx.conf"
 
-        # default database is read from weewx.conf. Can be overidden here. Specify
-        # here for multiple databases
-        #mysql_database = "weatherpi mesoraw"
-        #sql_database = "pmon weewx"
+        # default is preset as localhost
+        #sql_host = "localhost"
 
-        # default is preset as '' (none) which will do the dailies as well.
-        # (daily tables get rebuilt when weewx restarts) Leave as archive for slightly 
-        # smaller backups
-        sql_table = "archive"
-        # default is preset as /var/backups
+        # The default database is read from weewx.conf. It can be overidden here.
+        # Use a space seperated list for multiple databases.
+        #mysql_database = "weatherp mesoraw"
+        #sql_database = "pmon.sdb weewx.sdb"
+
+        # Default is preset as 'archive' Change to '' to dump the dailies as well.
+        # The daily tables get rebuilt when weewx restarts so we ignore them.
+        # If doing sqlite partial dumps, this option won't work. It's only valid
+        # for a full dump of sqlite, (mysql works for both full or partial dumps)
+        #sql_table = ""
+
+        # The backup location default is preset as /var/backups
         mysql_bup_dir = "/opt/backups/mysql-backups"
-        # default is preset as /var/backups
         sql_bup_dir = "/opt/backups/sql-backups"
-        # a dated_dir structure is preset to "True" To disable uncomment the following
+
+        # A dated_dir structure. Defaults to 'True'. Turn it off with 'False'
+
         #sql_dated_dir = 'False'
 
-        # generate a summary report for the last run. Useful for obvious errors, not useful
-        # for serious testing - test your backups to ensure they actually do what you want!
+        # Generate a summary report for the last run. Useful for obvious errors,
+        # not useful for serious testing - test your backups to ensure they
+        # actually do what you want!
         # Default is preset to "True" To disable uncomment the following line.
         #sql_gen_report = 'False'
-        # html_root is used for the report and readme. The default is HTML_ROOT in weewx.conf
-        # but can be redirected under the [Section] or here the current templates are for
-        # the Seasons (newskin branch)
-        #html_root ="/var/www/html/weewx"
 
-        # these need to match, and the user needs do it for now
-        # 86400 seconds = 24 hours # 604800 seconds = 7 days
-        # This value will be increased by 900 seconds to ensure backups overlap
-        #sql_period = "604800" # time in seconds ('86400 + 900' is the default setting)
-        #sql_label = "7days" # meaningful (to you) string for the filename ('daily' is default)
+        # Time span for backups, it's encouraged to limit the backup to a small
+        # rolling window.
+        # sql_period, sql_label. The sql_label should match the sql_period, for
+        # your benefit, ie:  86400 seconds = 24 hours , 604800 seconds = 7 days
+        # This value will always be increased by 900 seconds (86400 + 900) to
+        # ensure backups overlap.
+        #sql_period = '604800' #time in seconds ('86400' is the default setting)
+        #sql_label = '7days' # ('daily' is the default) this isshould be  a
+        # meaningful string for the filename, use text to match your sql_period
+        # ##sql_period = '1262264400' # time in seconds (2 years)
+        # ##sql_label = '2years' # meaningful string for the filename
 
-        # Local debugging, ie: for this skin only
-        # Default is preset to "0" so commenting it out will disable DEBUG output from this skin
+        # Originally the sqlite databases were dumped in their entirety. This
+        # could place an excessive load on weewx. The default now is to always
+        # do partial dumps - True. Set to False for initial, full backups only?
+        # Use with discretion.
+        #part_sqlite = 'False
+
+        # Default is preset to "0" so commenting it out will disable DEBUG logging
+        # from this skin (will also log when weewx.conf debug is set to "2")
         # Set sql_debug to "2" for extra DEBUG info in the logs.
-        # (It will also log when the global weewx.conf debug is set to "2")·
-        # Set sql_debug to "4" for extra DEBUG info in the report page - sqlbackup/index.html
+        # Set sql_debug to "4" for extra DEBUG info in the report page
+        # sqlbackup/index.html
         sql_debug = "4"
+
+        # The following should rarely, if ever need to be altered.
+
+        # hide_password: hide_password from logs. Default is True, set to False
+        # if you really, really want to bypass this small bit of obscurity.
+
+        # inc_dir: location of .inc files used in html generation; defaults
+        # to /tmp/sqlbackup. These are temporary files only, but are needed for
+        # the cheetah templates (see Seasons skin in newskin branch or latest
+        # release) They aren't persistent so /tmp is as good a spot as any.
 ###############################################################################
+                                                                                                                                                                                                                    
+[CheetahGenerator]                                                                                                                                                                                                  
+    # The CheetahGenerator creates files from templates.  This section                                                                                                                                              
+    # specifies which files will be generated from which template.                                                                                                                                                  
+                                                                                                                                                                                                                    
+    # Possible encodings are 'html_entities', 'utf8', or 'strict_ascii'                                                                                                                                             
+    encoding = html_entities                                                                                                                                                                                        
+                                                                                                                                                                                                                    
+    search_list_extensions = user.sqlbackup.SqlBackup
+
+    [[ToDate]]
+        # Reports that show statistics "to date", such as day-to-date,
+        # week-to-date, month-to-date, etc.
+        [[[index]]]
+            template = index.html.tmpl
+
+###############################################################################
+
+[CopyGenerator]
+    # The CopyGenerator copies files from one location to another.
+
+    # List of files to be copied only the first time the generator runs
+    copy_once = sqlbackup.css, sqlbackupREADME.html
+
+    # List of files to be copied each time the generator runs
+    # copy_always =
+
+###############################################################################
+
+[Generators]
+    generator_list = weewx.cheetahgenerator.CheetahGenerator, weewx.reportengine.CopyGenerator
+###############################################################################
+# Copyright (c) 2010 Tom Keffer <tkeffer@gmail.com>                           #
+# STANDARD SKIN CONFIGURATION FILE                                            #
+###############################################################################
+
+# reminders of date conversion from shell prompt.
+#
+# date -d "11-june-2017 21:00:00" +'%s'
+# 1497178800
+#
+
 ```
 ### Working with the MySQL dump files
 
@@ -192,7 +265,7 @@ When configuring sqlbackup, DO turn on sql_debug in the skin.conf file.
 Set it to at least 2 for system logging (/var/log/syslog). If you're generating the html report then set it to 4 and you'll find the debug output at the bottom of the sqlbackup/index.html page.
 Pay particular attention to the times returned in the DEBUG lines. Make sure they are sane. (Remember the warnings above?)
 
-The partial dumps created by this skin have a header, which includes the CREATE TABLE statement - a lot of INSERT statements and a footer.
+The partial dumps created by this skin have a header, which includes the **CREATE TABLE** statement - a lot of **INSERT** statements and a footer.
 
 ```
 -- MySQL dump 10.13Distrib 5.5.55, for debian-linux-gnu (i686) 
@@ -240,9 +313,9 @@ UNIQUE KEY `dateTime` (`dateTime`)
  -- WHERE:dateTime>1497622847
  ```
  
- Everything above is the **header** (we need that only once).
+ Everything above is the **header** (we probably need that only once, see below).
  
- Below are the actual **INSERT** statements (as many that cover the time we need to restore, so we will gather those together in a clump, and keep reading...)
+ Below are the actual **INSERT** statements (as many that cover the time we need to restore, so we will gather those together in a single clump... keep reading.)
 
 ```
 INSERT INTO archive VALUES (1497622860,17,1,1025.077,970.031046132267,1023.07394604233,2.86341264282514,21.351575,4.703125,36.0077,100,0.937546883483462,78.16020796314,1.05551635888867,78.5858585858586,0,0,4.703125,4.703125,4.703125,0.000408665001435199,1,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0,0,NULL,NULL,NULL,NULL,4.95,4.95,4.95,4.93,NULL,20227104,NULL,404,556);
@@ -253,7 +326,7 @@ INSERT INTO archive VALUES (1497622980,17,1,1025.077,970.021751502796,1023.06423
 
 The **INSERT** statements finish
 
-And we continue below with the **footer** (which is only needed once)
+And we continue below with the **footer** (which is also probably only needed once, see below.)
 
 ```
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
@@ -266,7 +339,7 @@ And we continue below with the **footer** (which is only needed once)
 ``` 
 
 Any of these files will re-populate a database by themselves.
-To attempt the same process immediately with another file will create an error as they each have a CREATE TABLE statement.
+To attempt the same process immediately with another file will create an error as they each have a **CREATE TABLE** statement.
 So these files are one-shot only - unless we modify them.
 
 To add data from another of these files, you need to do some editing.
@@ -309,20 +382,20 @@ We delete the header and footers within these files.
 
 Using these modified files we use **sort** to remove duplicate lines and create one compact file containing all the INSERT statements that we want.
 
-    sort -u 1 1a 2 3 > 11a23
+    sort -u 1 1a 2 3 > tempins
     # the order really does not matter, sort will do what it says and the -u flag will get rid of the dupes.
 
 We now create a new file with a header, all the INSERTs we require, plus the footer. We're back to the start, but bigger and better.
 
     cat header  > new_file.sql
-    cat 11a23 >> new_file.sql
+    cat tempins >> new_file.sql
     cat footer >> new_file.sql
 
 Create the database
 
     mysql -u root -p
     create database dumpnewtest;
-
+    quit;
 Redirect our new file into mysql and we will have a database consisting of that data.
 
     mysql -u root -p dumptestnew < new_file.sql
@@ -375,17 +448,18 @@ date && mysql -u root -p newdump < newdump.sql && date
 ```
 
 #### Notes for sqlite (.sdb) databases
-
-The dumps that this skin creates with sqlite3 are a backup of the whole database (less the daily tables if you choose so)
+There are now 2 methods to back up the sqlite databases. The original that dumped the lot, and a newer, but less tested method that duplicates the mysql partial dumps.
+That's not to say that the partial doesn't work. I've stepped through the process and it reassembles just fine, I just haven't used it when I really need to - that's the acid test. :-)
+##### Full dump: Method 1
+If the skin.conf setting _part_sqlite = 'False'_ is set / uncommented, sqlite3 will backup the whole database (less the daily tables if you leave it at the default _sql_table = 'archive'_)
 
 The process to dump an sqlite database goes a lot faster than the mysqldump process. This doesn't mean that you can ignore the warnings outlined above. It will still take time and you won't know how it long that will be until you've tried it out. If it does fail badly then try another method, such as the one using Rsync outlined on the weeWX wiki (see the link given at the start).
 
-Same method applies as above when you are configuring sqlbackup, DO turn on sql_debug in the skin.conf file. Set it to at least 2 for system logging (/var/log/syslog). If you're generating the html report then set it to 4 and you'll find the debug output at the bottom of the sqlbackup/index.html page. Pay particular attention to the times returned in the DEBUG lines. Make sure they are sane. (Remember the warnings above?)
+When you are configuring sqlbackup the same method as above applies, DO turn on sql_debug in the skin.conf file. Set it to at least 2 for system logging (/var/log/syslog). If you're generating the html report then set it to 4 and you'll find the debug output at the bottom of the sqlbackup/index.html page. Pay particular attention to the times returned in the DEBUG lines. Make sure they are sane. (Remember the warnings above?)
 
 To restore it...
 
     gunzip pmon-host.masterofpis-201706210841-daily.gz
-
     sqlite3 pmon.sdb < pmon-host.masterofpis-201706210841-daily
 
 check it using sqlite3 and pragma integrity_check...
@@ -396,7 +470,38 @@ check it using sqlite3 and pragma integrity_check...
     sqlite> pragma integrity_check;
     ok
     sqlite> .quit
+or
 
+    09:22 AM $ echo 'pragma integrity_check;' | sqlite3 pmon.sdb
+    ok
+
+##### Partial dump: Method 2
+
+Back to top
+In the interests of removing some of the burden that the full sqlite dump process imposes on weeWX, there is now a process that mimics the partial dumps.
+Simply put: It uses the sql_period value in the skin.conf file to set the size of the partial dump, and uses the sql_label to help name the g'zipped sql file accordingly (previously these were only used by the mysqldump process). Those values are configurable if you want to change the defaults.
+
+This method is a little simpler than that described for the mysql.sql files above.
+It generates a schema file if it doesn't find one in the backup directory (similar to the headers we extracted for the mysql process above). The schema will be extracted for each sqlite database, and if you are using the dated directory option then that will happen each day (new directory, no schema file, new one generated). This schema file sets up the (new) blank database and from there it's just a matter of rebuilding that (now) primed database with the values required. We can use one of the backup files as is, or if you need more than one then sort -u will come to your aid again.
+
+As for the mysql method, It's best to have a saved database as a starting point. You don't really want to build up 1+ years of old data from weekly backup files, especially when you're under the pump. Best to keep upto-date, at least a little bit.
+You can make that single large backup by using the command line, or set a suitably large sql_period (as for mysql above), or by switching the skin.conf to 'dump' for one run: that's where part_sqlite = 'False' You could then use wee_reports for just one run.
+
+Restoration is simple enough if using one file...
+    sqlite3 pmon.sdb < pmon.sdb-host.masterofpis-schema.sql
+    sqlite3 pmon.sdb < pmon.sdb-host.masterofpis-201707101912-daily
+If more that one file is required to cover the timespan that needs restoring then do as for the mysql outline above...
+    sort -u pmon.sdb-host.masterofpis-201707101859-daily pmon.sdb-host.masterofpis-201707101912-daily > all.sql
+    sqlite3 pmon.sdb < pmon.sdb-host.masterofpis-schema.sql
+    sqlite3 pmon.sdb < all.sql
+
+As above, check the new database for integrity and it should be right to go.
+    09:21 AM $ sqlite3 pmon.sdb
+    SQLite version 3.8.7.1 2014-10-29 13:59:56
+    Enter ".help" for usage hints.
+    sqlite> pragma integrity_check;
+    ok
+    sqlite> .quit
 or
 
     09:22 AM $ echo 'pragma integrity_check;' | sqlite3 pmon.sdb
@@ -408,8 +513,9 @@ An extract of the .sql capture is displayed, the command syntax used, and any er
 
 The report was written with the Seasons skin in mind (ie: the newskin branch at github/weewx) and uses the seasons.css file. It can be adapted to suit any other skin by simply including the #includes as noted within sqlbackup/index.html.tmpl.
 
-The sqlbackup/sqlbackupREADME.html is a html version of the github README.md and is included to give some background and an example / outline of what to do with the resulting files. It's not meant to be a one stop HowTo. You'll need to do some further reading and attempt a few "restores" well before the time comes that you'll actually need to.
+The sqlbackup/sqlbackupREADME.html is a html version of the github README.md and is included to give some background and an example / outline of what to do with the resulting files. It's not meant to be a one stop HowTo. You'll need to do some further reading and attempt a few practice "restores" well before the time comes that you'll actually need to.
 
+The file sqlbackup.inc is an #include that I use with the seasons/index.html.tmpl file. It's not the cleanest implementation as /tmp/sqlbackup/head.inc doesn't exist until sqlbackup has run at least once. This results in the seasons skin aborting until that is generated. (You'll get a python exception logged, regarding /tmp/sqlbackup/head.inc missing.) A plain link is probably better if that bothers you, or no link if your memory and typing skills are up to it.
 ### Multiple databases, multiple skins
 
 The default setup of this skin is to backup the main weewx database. It should do that 'out of the box'.
