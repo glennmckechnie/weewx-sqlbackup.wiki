@@ -488,24 +488,30 @@ As for the mysql method, It's best to have a saved database as a starting point.
 You can make that single large backup by using the command line, or set a suitably large sql_period (as for mysql above), or by switching the skin.conf to 'dump' for one run: that's where part_sqlite = 'False' You could then use wee_reports for just one run.
 
 Restoration is simple enough if using one file...
+
     sqlite3 pmon.sdb < pmon.sdb-host.masterofpis-schema.sql
     sqlite3 pmon.sdb < pmon.sdb-host.masterofpis-201707101912-daily
+
 If more that one file is required to cover the timespan that needs restoring then do as for the mysql outline above...
+
     sort -u pmon.sdb-host.masterofpis-201707101859-daily pmon.sdb-host.masterofpis-201707101912-daily > all.sql
     sqlite3 pmon.sdb < pmon.sdb-host.masterofpis-schema.sql
     sqlite3 pmon.sdb < all.sql
 
 As above, check the new database for integrity and it should be right to go.
+
     09:21 AM $ sqlite3 pmon.sdb
     SQLite version 3.8.7.1 2014-10-29 13:59:56
     Enter ".help" for usage hints.
     sqlite> pragma integrity_check;
     ok
     sqlite> .quit
+
 or
 
     09:22 AM $ echo 'pragma integrity_check;' | sqlite3 pmon.sdb
     ok
+
 ### Setting up the report pages
 
 The report page is optional but recommended. At the very least generate and use it while setting up the skin. It's intended to give a quick overview of what happened during each run.
