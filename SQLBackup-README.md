@@ -477,7 +477,6 @@ or
 
 ##### Partial dump: Method 2
 
-Back to top
 In the interests of removing some of the burden that the full sqlite dump process imposes on weeWX, there is now a process that mimics the partial dumps.
 Simply put: It uses the sql_period value in the skin.conf file to set the size of the partial dump, and uses the sql_label to help name the g'zipped sql file accordingly (previously these were only used by the mysqldump process). Those values are configurable if you want to change the defaults.
 
