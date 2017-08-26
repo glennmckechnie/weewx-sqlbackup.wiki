@@ -1,6 +1,14 @@
 ## SQLBackup README
 
+* This is the github wiki - readme.
+* The skin is at [sqlbackup](https://github.com/glennmckechnie/weewx-sqlbackup)
 
+**The short version...**
+
+This is an optional skin (install it or not) that can be configured by **you,** and runs under weewx's control. It will then perform backups of the main databases, at preset intervals, for a preset timeframe.
+There are plenty of options available to change those presets (and others) to suit your needs.
+
+**The long version...**
 
 This skin (sqlbackup) uses a Search List Extension (SLE) of the same name to call mysqldump and/or sqlite to dump data from the weeWX database.
 If it's MySQL (MariaDB) then it will dump a user specified timeframe; if it's sqlite then it will dump all of it. The default option in both cases is to only dump the archive tables.
