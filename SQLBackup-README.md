@@ -1,6 +1,6 @@
 ## SQLBackup README
 
-* This is the github wiki - readme.
+* This is the github sqlbackup wiki - the documentation.
 * The skin is at [sqlbackup](https://github.com/glennmckechnie/weewx-sqlbackup)
 
 **The short version...**
